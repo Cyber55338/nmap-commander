@@ -1,0 +1,14 @@
+version: '3.8'
+
+services:
+  android-builder:
+    build:
+      context: .
+      dockerfile: Dockerfile.android
+    container_name: nmap-commander-builder
+    volumes:
+      - ./output:/output
+    command: sh -c "cp /nmap-commander.apk /output/nmap-commander.apk && echo 'APK copied to ./output/nmap-commander.apk'"
+    environment:
+      - ANDROID_HOME=/opt/android-sdk
+      - ANDROID_SDK_ROOT=/opt/android-sdk

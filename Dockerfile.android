@@ -1,0 +1,66 @@
+FROM ubuntu:22.04
+
+# Avoid interactive prompts
+ENV DEBIAN_FRONTEND=noninteractive
+
+# Install system dependencies
+RUN apt-get update && apt-get install -y \
+    curl \
+    git \
+    openjdk-17-jdk \
+    wget \
+    unzip \
+    build-essential \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install Node.js 18.x
+RUN curl -fsSL https://deb.nodesource.com/setup_18.x | bash - \
+    && apt-get install -y nodejs
+
+# Set up Android SDK
+ENV ANDROID_HOME=/opt/android-sdk
+ENV ANDROID_SDK_ROOT=/opt/android-sdk
+ENV PATH="${PATH}:${ANDROID_HOME}/platform-tools:${ANDROID_HOME}/cmdline-tools/latest/bin"
+
+# Download and install Android command line tools
+RUN mkdir -p ${ANDROID_HOME}/cmdline-tools \
+    && cd ${ANDROID_HOME}/cmdline-tools \
+    && wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip \
+    && unzip -q commandlinetools-linux-11076708_latest.zip \
+    && rm commandlinetools-linux-11076708_latest.zip \
+    && mv cmdline-tools latest
+
+# Accept licenses and install SDK components
+RUN yes | ${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager --licenses || true
+RUN ${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager \
+    "platform-tools" \
+    "platforms;android-36" \
+    "build-tools;36.0.0" \
+    "ndk;27.1.12297006"
+
+# Set working directory
+WORKDIR /app
+
+# Copy package files first for better caching
+COPY package*.json ./
+
+# Install npm dependencies
+RUN npm install
+
+# Copy the rest of the application
+COPY . .
+
+# Run prebuild
+RUN npx expo prebuild --platform android --clean
+
+# Build the APK
+RUN cd android && ./gradlew assembleDebug --no-daemon
+
+# Copy APK to known location
+RUN cp android/app/build/outputs/apk/debug/app-debug.apk /nmap-commander.apk
+
+# Default command
+CMD ["echo", "Build complete! Mount /output volume to extract APK"]
+
+# Alternative command to copy APK to output directory
+# docker run --rm -v $(pwd)/output:/output nmap-commander-builder sh -c "cp /nmap-commander.apk /output/"
